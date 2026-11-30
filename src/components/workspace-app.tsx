@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   Check,
   CheckCheck,
   ChevronRight,
+  Command as CommandIcon,
   Copy,
   FileText,
   Layers3,
@@ -18,10 +19,13 @@ import {
   Quote,
   RotateCcw,
   Scissors,
+  Search,
   Sparkles,
   X,
 } from "lucide-react";
 import { Dialog } from "./dialog";
+import { HorizonArt, Mark, PhasesArt, Poster } from "./art";
+import { CommandPalette, type Command } from "./command-palette";
 import { EpisodeInput } from "./episode-input";
 import { Practice, type Answer } from "./practice";
 import { sampleWorkspace, sampleRevision } from "@/lib/sample";
@@ -38,44 +42,15 @@ const NAV = [
   { id: "transcript" as const, title: "Transcript", icon: FileText },
 ];
 
-function Mark() {
-  return (
-    <svg width="31" height="31" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <path
-        d="M6 20V12a5 5 0 0 1 10 0v8a5 5 0 0 0 10 0v-8"
-        stroke="currentColor"
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
-      <path d="M6 25v-1M26 8V7" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-    </svg>
-  );
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
-function Cover() {
-  const gradientId = useId();
-  return (
-    <svg viewBox="0 0 160 160" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-          <stop stopColor="#e9d7fa" />
-          <stop offset=".55" stopColor="#f6d6d7" />
-          <stop offset="1" stopColor="#ffb77d" />
-        </linearGradient>
-      </defs>
-      <rect width="160" height="160" rx="28" fill={`url(#${gradientId})`} />
-      <circle cx="80" cy="79" r="55" stroke="#684294" strokeOpacity=".5" />
-      <circle cx="80" cy="79" r="43" stroke="#684294" strokeOpacity=".5" />
-      <circle cx="80" cy="79" r="31" stroke="#684294" strokeOpacity=".5" />
-      <path
-        d="M42 97V67a19 19 0 0 1 38 0v26a19 19 0 0 0 38 0V63"
-        stroke="#513565"
-        strokeWidth="13"
-        strokeLinecap="round"
-      />
-      <circle cx="118" cy="49" r="6.5" fill="#513565" />
-      <circle cx="42" cy="112" r="6.5" fill="#513565" />
-    </svg>
-  );
+function highlight(text: string, query: string): ReactNode {
+  const q = query.trim();
+  if (!q) return text;
+  return text
+    .split(new RegExp(`(${escapeRegExp(q)})`, "gi"))
+    .map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
 }
 
 export function WorkspaceApp() {
@@ -90,13 +65,62 @@ export function WorkspaceApp() {
   const [toast, setToast] = useState("");
   const [search, setSearch] = useState("");
   const [previousOpen, setPreviousOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
   const { episode, transcript } = workspace;
   const checked = Object.values(answers).filter((a) => a.checked).length;
+  const searchQuery = search.trim().toLowerCase();
+  const passages = transcript.segments.filter(
+    (s) => !searchQuery || s.text.toLowerCase().includes(searchQuery),
+  );
 
   function navigate(next: View) {
     setView(next);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+  const focusSearchPending = useRef(false);
+  function focusSearch() {
+    if (view === "transcript") return searchRef.current?.focus();
+    focusSearchPending.current = true;
+    navigate("transcript");
+  }
+  useEffect(() => {
+    if (view !== "transcript" || !focusSearchPending.current) return;
+    focusSearchPending.current = false;
+    searchRef.current?.focus();
+    searchRef.current?.scrollIntoView({ block: "center" });
+  }, [view]);
+
+  // Global shortcuts: 1–4 switch views, N starts an episode, / searches, Ctrl/⌘K opens the menu.
+  const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  shortcutRef.current = (e: KeyboardEvent) => {
+    const dialogOpen = Boolean(document.querySelector("dialog[open]"));
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (dialogOpen && !paletteOpen) return;
+      e.preventDefault();
+      setPaletteOpen((o) => !o);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || dialogOpen) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+    const index = ["1", "2", "3", "4"].indexOf(e.key);
+    if (index >= 0) navigate(NAV[index].id);
+    else if (e.key === "/") {
+      e.preventDefault();
+      focusSearch();
+    } else if (e.key.toLowerCase() === "n" && !revision) setInputOpen(true);
+  };
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => shortcutRef.current(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(""), 4500);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   function load(next: Workspace) {
     setWorkspace(next);
@@ -201,6 +225,49 @@ export function WorkspaceApp() {
     </button>
   );
 
+  const commands: Command[] = [
+    ...NAV.map((n, i) => ({
+      id: `view-${n.id}`,
+      group: "Go to",
+      label: n.title,
+      hint: String(i + 1),
+      icon: n.icon,
+      run: () => navigate(n.id),
+    })),
+    {
+      id: "new",
+      group: "Actions",
+      label: "New episode",
+      hint: "N",
+      icon: Plus,
+      run: () => !revision && setInputOpen(true),
+    },
+    {
+      id: "search",
+      group: "Actions",
+      label: "Search the transcript",
+      hint: "/",
+      icon: Search,
+      run: focusSearch,
+    },
+    { id: "copy", group: "Actions", label: "Copy study guide", icon: Copy, run: copy },
+    {
+      id: "download",
+      group: "Actions",
+      label: "Download study guide",
+      icon: ArrowDownToLine,
+      run: download,
+    },
+    ...episode.chapters.map((chapter, i) => ({
+      id: `chapter-${chapter.id}`,
+      group: "Chapters",
+      label: `${String(i + 1).padStart(2, "0")} · ${chapter.title}`,
+      icon: Quote,
+      run: () => showEvidence(chapterSourceIds(chapter, transcript), chapter.title),
+    })),
+  ];
+  const progress = episode.quiz.length ? checked / episode.quiz.length : 0;
+
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">
@@ -217,44 +284,42 @@ export function WorkspaceApp() {
             recast<span className="wordmark-dot">.</span>
           </span>
         </button>
-        <div className="sidebar-workspace-label">Your workspace</div>
+        <div className="sidebar-workspace-label">Workspace</div>
         <nav aria-label="Episode navigation">
-          {NAV.map(({ id, title, icon: Icon }) => (
+          {NAV.map(({ id, title, icon: Icon }, i) => (
             <button
               key={id}
               className={`nav-item ${view === id ? "active" : ""}`}
               aria-current={view === id ? "page" : undefined}
               aria-label={title}
-              title={title}
+              aria-keyshortcuts={String(i + 1)}
+              title={`${title} (${i + 1})`}
               onClick={() => navigate(id)}
             >
-              <Icon size={19} aria-hidden="true" />
+              <Icon size={18} aria-hidden="true" />
               <span>{title}</span>
-              {id === "practice" && <span className="nav-count">{episode.quiz.length}</span>}
+              {id === "practice" ? (
+                <span className="nav-count">
+                  {checked}/{episode.quiz.length}
+                </span>
+              ) : (
+                <kbd className="nav-key" aria-hidden="true">
+                  {i + 1}
+                </kbd>
+              )}
             </button>
           ))}
         </nav>
         <div className="sidebar-episode">
-          <div className="tiny-cover">
-            <Cover />
-          </div>
+          <Poster className="tiny-cover" />
           <span>
             <small>On your desk</small>
             <strong>{episode.title}</strong>
           </span>
         </div>
         <div className="sidebar-footer">
-          <div className="little-orbit" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </div>
-          <p>
-            Keep the ideas.
-            <br />
-            Come back to the source.
-          </p>
-          <span className="sidebar-footnote">A companion for curious minds.</span>
+          <p>Keep the ideas. Come back to the source.</p>
+          <HorizonArt />
         </div>
       </aside>
       <div className="workspace-shell">
@@ -265,12 +330,25 @@ export function WorkspaceApp() {
             <strong>{NAV.find((n) => n.id === view)?.title}</strong>
           </div>
           <div className="top-actions">
+            <button
+              className="command-trigger"
+              aria-label="Open command menu"
+              aria-keyshortcuts="Control+K Meta+K"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <Search size={16} aria-hidden="true" />
+              <span>Jump to…</span>
+              <kbd aria-hidden="true">
+                <CommandIcon size={11} />K
+              </kbd>
+            </button>
             <span className="session-label">
               <span /> In this tab
             </span>
             <button
               className="button primary new-episode"
               disabled={Boolean(revision)}
+              aria-keyshortcuts="N"
               onClick={() => setInputOpen(true)}
             >
               <Plus size={17} aria-hidden="true" /> New episode
@@ -282,12 +360,11 @@ export function WorkspaceApp() {
             <div className="episode-title-block">
               <div className="episode-meta">
                 <span className="episode-type">
-                  {workspace.isSample ? "The sample session" : "Your episode"}
+                  {workspace.isSample ? "Sample session" : "Your episode"}
                 </span>
-                <span className="meta-dot" />
-                {transcript.wordCount.toLocaleString()} words
-                <span className="meta-dot" />
-                {episode.chapters.length} chapters
+                <span>{transcript.wordCount.toLocaleString()} words</span>
+                <span>{episode.chapters.length} chapters</span>
+                <span>{episode.quiz.length} questions</span>
               </div>
               <h1>{episode.title}</h1>
               <p className="episode-subtitle">Give good ideas a second listen.</p>
@@ -298,7 +375,7 @@ export function WorkspaceApp() {
               </div>
             </div>
             <div className="episode-cover">
-              <Cover />
+              <Poster />
               <span>{workspace.isSample ? "Small Hours" : "Your companion"}</span>
             </div>
           </div>
@@ -465,14 +542,17 @@ export function WorkspaceApp() {
                   </section>
                 </div>
                 <section className="practice-invitation">
-                  <div className="practice-art" aria-hidden="true">
-                    <BookOpen size={30} strokeWidth={1.3} />
-                    <span>?</span>
-                  </div>
+                  <PhasesArt />
                   <div>
                     <span className="small-label">From listening to learning</span>
                     <h2>What stayed with you?</h2>
-                    <p>{episode.quiz.length} questions. A chance to connect the dots.</p>
+                    <p>
+                      {episode.quiz.length} questions. A chance to connect the dots.
+                      {checked > 0 && ` ${checked} checked so far.`}
+                    </p>
+                    <div className="invite-meter" aria-hidden="true">
+                      <span style={{ width: `${progress * 100}%` }} />
+                    </div>
                   </div>
                   <button className="button primary" onClick={() => navigate("practice")}>
                     {checked ? "Continue practice" : "Try a little recall"}
@@ -538,35 +618,50 @@ export function WorkspaceApp() {
                     </p>
                   </div>
                 </div>
-                <label className="search-field">
-                  <span>Find in transcript</span>
-                  <input
-                    type="search"
-                    placeholder="Search a word or phrase…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
+                <div className="search-field">
+                  <label htmlFor="transcript-search">Find in transcript</label>
+                  <div className="search-input">
+                    <Search size={16} aria-hidden="true" />
+                    <input
+                      id="transcript-search"
+                      ref={searchRef}
+                      type="search"
+                      placeholder="Search a word or phrase…"
+                      value={search}
+                      aria-keyshortcuts="/"
+                      aria-describedby="search-count"
+                      onChange={(e) => setSearch(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape" && search) {
+                          e.preventDefault();
+                          setSearch("");
+                        }
+                      }}
+                    />
+                    <kbd aria-hidden="true">/</kbd>
+                  </div>
+                  <span id="search-count" className="search-count" aria-live="polite">
+                    {searchQuery
+                      ? `${passages.length} of ${transcript.segments.length} passages`
+                      : `${transcript.segments.length} passages`}
+                  </span>
+                </div>
                 <div className="transcript-passages">
-                  {transcript.segments
-                    .filter((s) => !search || s.text.toLowerCase().includes(search.toLowerCase()))
-                    .map((segment) => (
-                      <article className="transcript-passage" key={segment.id}>
-                        <button
-                          className="source-link"
-                          onClick={() => showEvidence([segment.id], "Original passage")}
-                        >
-                          {sourceLabel([segment.id], transcript)}
-                          <ArrowUpRight size={13} aria-hidden="true" />
-                        </button>
-                        <p>{segment.text}</p>
-                      </article>
-                    ))}
-                  {!transcript.segments.some((s) =>
-                    s.text.toLowerCase().includes(search.toLowerCase()),
-                  ) && (
+                  {passages.map((segment) => (
+                    <article className="transcript-passage" key={segment.id}>
+                      <button
+                        className="source-link"
+                        onClick={() => showEvidence([segment.id], "Original passage")}
+                      >
+                        {sourceLabel([segment.id], transcript)}
+                        <ArrowUpRight size={13} aria-hidden="true" />
+                      </button>
+                      <p>{highlight(segment.text, search)}</p>
+                    </article>
+                  ))}
+                  {!passages.length && (
                     <p className="empty-state">
-                      No passages match “{search}”. Try a different word.
+                      No passages match “{search.trim()}”. Try a different word.
                     </p>
                   )}
                 </div>
@@ -575,9 +670,12 @@ export function WorkspaceApp() {
           </div>
           <footer className="workspace-footer">
             <span>
-              <Mark /> Made for the moments worth remembering.
+              <Mark size={18} /> Made for the moments worth remembering.
             </span>
-            <span>Interpretations deserve a source.</span>
+            <span className="footer-keys">
+              <kbd>1</kbd>–<kbd>4</kbd> views · <kbd>/</kbd> search · <kbd>N</kbd> new ·{" "}
+              <kbd>Ctrl K</kbd> menu
+            </span>
           </footer>
         </main>
       </div>
@@ -586,6 +684,11 @@ export function WorkspaceApp() {
         onClose={() => setInputOpen(false)}
         onGenerated={load}
         onSample={() => load(sampleWorkspace())}
+      />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        commands={commands}
       />
       <Dialog
         open={Boolean(evidence)}

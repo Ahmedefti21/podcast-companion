@@ -68,6 +68,16 @@ export function Practice({
           );
         })}
       </div>
+      <div className="recall-meter" aria-hidden="true">
+        <span
+          className="recall-meter-correct"
+          style={{ width: `${(correct.length / episode.quiz.length) * 100}%` }}
+        />
+        <span
+          className="recall-meter-missed"
+          style={{ width: `${(missed.length / episode.quiz.length) * 100}%` }}
+        />
+      </div>
       {!reviewOnly && (
         <div className="question-panel">
           <span className="question-number">Question {index + 1}</span>
