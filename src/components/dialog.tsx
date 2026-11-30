@@ -9,12 +9,14 @@ export function Dialog({
   title,
   children,
   side = false,
+  className = "",
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   side?: boolean;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
@@ -34,7 +36,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={side ? "dialog evidence-dialog" : "dialog"}
+      className={["dialog", side && "evidence-dialog", className].filter(Boolean).join(" ")}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();

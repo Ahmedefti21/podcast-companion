@@ -4,21 +4,26 @@ An episode reading desk for people who listen to learn. The distinctive interact
 
 ## Tokens and composition
 
-- Canvas: light lilac `#FAF7FC`; reading paper `#FFFFFF`.
-- Ink: plum `#30233D`; secondary text `#706379`.
-- Primary action: violet `#684294`; soft surface: lavender `#EFE7F6`.
-- Gradient light: apricot `#FFC99F`, used alongside lilac in the episode header, navigation and supporting surfaces. Warning and error states retain distinct amber/red treatments.
-- Typography: locally bundled Manrope. 16px mobile reading text, generous line height, up to 54px episode title on desktop. Source controls are at least 11px.
-- Layout: quiet navigation rail, large episode heading, ordered chapter ribbon, overview and takeaway columns. Evidence opens in a keyboard-accessible side dialog.
+The interface is warm and editorial: calm, flowing and high in text contrast, without hard poster edges.
+
+- Canvas: cream `#F8E9D1`. Burnt orange `#BE3F00` is reserved for the navigation rail, the practice band and quiz results.
+- Brand: amber `#CC8800`. Primary buttons are amber pills with near-black `#1A0F05` text (white on amber fails contrast).
+- Typography: Fraunces (soft optical serif) for headings, the wordmark and numbers, with an italic subtitle; Manrope for reading text and controls. Both are bundled locally via Fontsource. Labels are sentence case.
+- Shape and depth: 8/14/24px radii, pill buttons and badges, round radios, hairline borders and soft warm shadows on cards and dialogs.
+- Illustration: original SVG compositions (a sun setting behind terraces and a listening tower on the cover, ripples in the rail, a moon arc on the practice band). Colors come from CSS tokens.
+- Dark mode is automatic through `prefers-color-scheme`; only tokens change.
 - Numbering denotes actual source order or question order, not decoration.
-- No decorative audio waveform: text input has no audio signal to visualize. The cover uses original abstract conversation rings.
-- Motion responds to actions: 240ms view crossfades and dialog entrances, directional source-drawer entry, 220ms answer/revision feedback, tactile button press and an indeterminate processing sweep. No fabricated progress percentage or continuously drifting backdrop. Reduced-motion users get immediate state changes and static processing text.
 
-## Design review
+## Interaction
 
-UI UX Pro Max's podcast palette match was relevant, but its generated scrolling entertainment layout and second educational claymorphism match did not fit an adult reading workspace. We retained accessibility and interaction guidance and authored the palette/layout above. We do not claim these are generated recommendations.
+- Command menu (Ctrl/⌘K) to jump to views, chapters and actions, fully keyboard-driven.
+- Shortcuts: 1–4 switch views, `/` searches the transcript, `N` starts a new episode. Shortcuts are ignored while typing or when a dialog is open.
+- Transcript search highlights matches and reports the match count.
+- Practice shows a correct/missed progress meter; the overview band shows progress too.
+- Toasts dismiss themselves after 4.5s with a visible countdown.
+- Motion uses ease-out-quart: a staggered rise on load and view change, a sun-rise on the cover, a sliding evidence drawer. Reduced-motion users get immediate state changes.
 
-The second visual pass follows the user's gradient reference: light apricot glow and fine vertical rays, softened with lilac instead of the reference's black background and saturated orange. The header is the main expressive surface; the longer reading areas stay quiet. This remains original app styling, not a copied template. At tablet widths the reading layout collapses to one column; navigation icons retain accessible labels.
+## Boundaries
 
 Visual polish is not equivalent to a launched multi-tenant SaaS. Accounts, durable storage, user-specific quotas, production monitoring and a verified deployment still require separate implementation and decisions. The current tab-only storage disclosure remains visible in the input flow.
 
